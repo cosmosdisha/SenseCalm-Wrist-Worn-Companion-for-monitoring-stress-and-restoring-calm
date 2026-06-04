@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SenseCalm | My Body Report</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #05070a; color: white; overflow-x: hidden; }
+        #star-canvas { position: fixed; top: 0; left: 0; z-index: -1; width: 100vw; height: 100vh; }
+        .static-aura {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 900px; height: 900px; z-index: -2;
+            background: radial-gradient(circle, #00f2ff0f 0%, #7000ff08 40%, transparent 70%);
+            filter: blur(120px);
+        }
+        .glass-card { 
+            background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(20px); 
+            -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.06); 
+            border-radius: 40px; will-change: transform; 
+        }
+        .full-page { min-height: 100vh; padding: 140px 6% 60px 6%; }
+        .accent-cyan { color: #00f2ff; text-shadow: 0 0 15px rgba(0,242,255,0.4); }
+        .data-label { font-size: 10px; letter-spacing: 0.3em; opacity: 0.4; text-transform: uppercase; margin-bottom: 12px; display: block; }
+        .status-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 12px; transition: 0.3s; }
+        .bg-calm { background-color: #00f2ff; box-shadow: 0 0 15px #00f2ff; }
+        .bg-stress { background-color: #ff3e3e; box-shadow: 0 0 15px #ff3e3e; }
+        /* Add this inside your <style> tag */
+#ppgChart {
+    filter: drop-shadow(0 0 8px rgba(0, 242, 255, 0.6));
+}
+    </style>
+</head>
+<body>
+    <div id="star-canvas"></div>
+    <div class="static-aura"></div>
+
+    <nav class="fixed top-0 w-full flex justify-between items-center px-12 py-8 z-50 mix-blend-difference">
+        <div class="text-xl font-light tracking-[0.4em] uppercase cursor-pointer" onclick="window.location.href='index.html'">
+            Sense<span class="font-bold accent-cyan">Calm</span>
+        </div>
+        <div class="hidden md:flex space-x-12 text-[10px] tracking-[0.3em] font-medium opacity-50 uppercase">
+            <a href="index.html">Home</a>
+            <a href="haptics.html">Haptics</a>
+            <a href="insights.html" class="text-cyan-400">Insights</a>
+            <a href="resources.html">Resources</a>
+        </div>
+    </nav>
+
+    <section class="full-page">
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-8 mb-8 items-start">
+            <div class="lg:col-span-3 glass-card p-10">
+                <span class="data-label">Pulse Monitor</span>
+                <h2 class="text-3xl font-light mb-8 italic">Your Heart Rhythm</h2>
+                <div class="h-[220px]"><canvas id="ppgChart"></canvas></div>
+            </div>
+            
+            <div class="lg:col-span-1 flex flex-col gap-8 h-full">
+                <div class="glass-card p-10 flex-1 flex flex-col justify-center text-center border-white/10">
+                    <span class="data-label">Mind Analysis</span>
+                    <div class="flex items-center justify-center">
+                        <span id="state-dot" class="status-dot bg-calm"></span>
+                        <div class="text-3xl font-light tracking-widest uppercase" id="state-text">Calm</div>
+                    </div>
+                </div>
+                <div class="glass-card p-10 flex-1 flex flex-col justify-center text-center">
+                    <span class="data-label">Energy Level</span>
+                    <div class="text-7xl font-extralight accent-cyan mb-2" id="recovery-val">--%</div>
+                    <p class="text-[10px] opacity-40 italic">Calculating baseline...</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-start">
+            <div class="glass-card p-10 h-full flex flex-col">
+    <span class="data-label">Body Balance</span>
+    <div class="flex-1 min-h-[250px] max-h-[300px]"> <canvas id="radarChart"></canvas>
+    </div>
+</div>
+
+<div class="glass-card p-10 h-full flex flex-col">
+    <span class="data-label">Restlessness Trends</span>
+    <div class="flex-1 min-h-[250px] max-h-[300px]"> <canvas id="barChart"></canvas>
+    </div>
+</div>
+            <div class="glass-card p-12 flex flex-col justify-center min-h-[240px]">
+                <span class="data-label">Daily Update</span>
+                <h3 class="text-2xl font-light mb-4 italic" id="update-title">Initializing...</h3>
+                <p class="text-xs opacity-50 leading-relaxed" id="update-msg">
+                    Please stay still while the LSTM model calibrates your heart rhythm data.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // --- 3D STAR ENGINE ---
+        let scene, camera, renderer, stars, starGeo;
+        function initStars() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 1, 1000);
+            camera.position.z = 1; camera.rotation.x = Math.PI/2;
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('star-canvas').appendChild(renderer.domElement);
+            starGeo = new THREE.BufferGeometry();
+            let pos = [];
+            for(let i=0; i<6000; i++) { pos.push(Math.random()*600-300, Math.random()*600-300, Math.random()*600-300); }
+            starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            let sprite = new THREE.TextureLoader().load('https://threejs.org/examples/textures/sprites/disc.png');
+            let mat = new THREE.PointsMaterial({ color: 0xaaaaaa, size: 0.7, map: sprite, transparent: true });
+            stars = new THREE.Points(starGeo, mat);
+            scene.add(stars);
+            animate();
+        }
+        function animate() {
+            const p = starGeo.attributes.position.array;
+            for(let i=0; i<p.length; i+=3) { p[i+1]-=0.15; if(p[i+1]<-300) p[i+1]=300; }
+            starGeo.attributes.position.needsUpdate = true;
+            stars.rotation.y += 0.0005;
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+        initStars();
+
+        // --- CHARTS ---
+        const globalOptions = { responsive: true, maintainAspectRatio: true, animation: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: false } } };
+        const ppgChart = new Chart(document.getElementById('ppgChart'), {
+            type: 'line',
+            data: { labels: Array(40).fill(''), datasets: [{ data: [], borderColor: '#00f2ff', borderWidth: 2.5, pointRadius: 0, tension: 0.3 }] },
+            options: globalOptions
+        });
+        new Chart(document.getElementById('radarChart'), {
+            type: 'radar',
+            data: { labels: ['Sleep', 'Focus', 'Calm', 'Recovery', 'Activity'], datasets: [{ data: [85, 70, 95, 80, 60], borderColor: '#00f2ff', backgroundColor: 'rgba(0, 242, 255, 0.05)', borderWidth: 1.5 }] },
+            options: { plugins: { legend: { display: false } }, scales: { r: { grid: { color: 'rgba(255,255,255,0.05)' }, angleLines: { display: false }, ticks: { display: false } } } }
+        });
+        
+        new Chart(document.getElementById('barChart'), {
+            type: 'bar',
+            data: { labels: ['M', 'T', 'W', 'T', 'F'], datasets: [{ data: [60, 45, 85, 50, 70], backgroundColor: 'rgba(0,242,255,0.2)', borderRadius: 12 }] },
+            options: globalOptions
+        });
+
+        // --- REAL-TIME UPDATES ---
+        function updateStatus(status) {
+            const text = document.getElementById('state-text'), dot = document.getElementById('state-dot');
+            const title = document.getElementById('update-title'), msg = document.getElementById('update-msg');
+            text.innerText = status;
+            if (status.toLowerCase() === 'stress') {
+                dot.className = 'status-dot bg-stress';
+                title.innerText = "Stress Detected";
+                msg.innerText = "Neural patterns indicate high sympathetic activity. Haptic intervention active.";
+            } else {
+                dot.className = 'status-dot bg-calm';
+                title.innerText = "Optimal Balance";
+                msg.innerText = "Your nervous system is showing high recovery trends.";
+            }
+        }
+
+        // FETCH LOOP
+        // Variable to store the previous value for smoothing
+let lastValue = 0;
+
+setInterval(() => {
+    fetch('http://127.0.0.1:5001/get-status')
+        .then(res => res.json())
+        .then(data => {
+            // --- 1. SMOOTHING LOGIC ---
+            // If raw data is 0 (no finger), keep the graph flat
+            let rawValue = data.ir_val;
+            if (rawValue === 0) {
+                lastValue = 0;
+            } else {
+                // This formula (Exponential Moving Average) removes the "jagged" noise
+                // 0.8 is the 'memory' of the last position, 0.2 is the 'weight' of new data
+                lastValue = (lastValue * 0.8) + (rawValue * 0.2);
+            }
+
+            // --- 2. UPDATE PPG CHART ---
+            ppgChart.data.datasets[0].data.push(lastValue);
+            
+            // Keep the window at 60 points for a nice, long scrolling wave
+            if(ppgChart.data.datasets[0].data.length > 60) {
+                ppgChart.data.datasets[0].data.shift();
+            }
+            ppgChart.update('none'); // 'none' is crucial for performance
+
+            // --- 3. UPDATE MIND & ENERGY ---
+            updateStatus(data.state);
+            
+            if(!isNaN(data.score)) {
+                let energy = Math.round((1 - data.score) * 100);
+                document.getElementById('recovery-val').innerText = energy + "%";
+            }
+        })
+        .catch(err => console.log("Backend offline..."));
+          }, 150); // Speed up to 150ms for a more fluid, real-time feel
+    </script>
+</body>
+</html>
